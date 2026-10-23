@@ -1,0 +1,23 @@
+[package]
+name = "fuaran-program"
+version = "0.0.1-alpha.1"
+edition = "2024"
+rust-version = "1.85"
+description = "Fuaran Program's generic core in Rust: the witness contract on three axes, the bounded fold, the budget, re-resolution and the two-phase handler placement, certified at the program wire specification's toy subject."
+license = "Apache-2.0"
+repository = "https://github.com/Fuaran-Core/fuaran-program-rs"
+readme = "README.md"
+publish = false
+
+[lib]
+name = "fuaran_program"
+
+[features]
+default = []
+std = ["fuaran-core/std"]
+
+[dependencies]
+# The Rust Core spine (Fuaran-Core/fuaran-core-rs), checked out beside this repository: canonical
+# JSON, the number form and the reader with its limits record. The path is the working layout; the
+# version requirement keeps a later publish open and fails this build loudly if the spine moves.
+fuaran-core = { version = "0.0.1-alpha.1", path = "../fuaran-core-rs", default-features = false }

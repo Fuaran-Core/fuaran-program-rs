@@ -1,0 +1,65 @@
+# Build, test and conformance gate for the Rust Program core.
+#
+# Layout: this repository, the Core spine it depends on and the specification corpus its
+# conformance legs read sit side by side,
+#
+#     $GITHUB_WORKSPACE/
+#     ├── fuaran-program-rs/     <- this repository
+#     ├── fuaran-core-rs/        <- Fuaran-Core/fuaran-core-rs (the path dependency)
+#     └── fuaran-program-spec/   <- Fuaran-Core/fuaran-program-specification (the corpus)
+#
+# so `../fuaran-core-rs` and `../fuaran-program-spec` resolve with no override. Both are public, so
+# the checkouts are anonymous. The whole gate is run.ps1, so CI and the one-command entry point
+# cannot diverge.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: fuaran-program-rs
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: fuaran-program-rs
+
+      - name: Check out the Core spine
+        uses: actions/checkout@v4
+        with:
+          repository: Fuaran-Core/fuaran-core-rs
+          path: fuaran-core-rs
+
+      - name: Check out the specification corpus
+        uses: actions/checkout@v4
+        with:
+          repository: Fuaran-Core/fuaran-program-specification
+          path: fuaran-program-spec
+
+      - name: Assert both are where the build resolves them
+        run: |
+          test -f ../fuaran-core-rs/Cargo.toml
+          test -f ../fuaran-program-spec/wire-fixtures/manifest.json
+
+      # rustup is preinstalled on the runner, so the toolchain is installed directly rather than
+      # through a third-party action referenced by a moving branch name.
+      - name: Set up Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+          rustup default stable
+          rustup target add thumbv7em-none-eabihf
+          rustc --version && cargo --version
+
+      - name: Gate (run.ps1)
+        shell: pwsh
+        run: ./run.ps1 -Embedded
