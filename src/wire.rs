@@ -60,7 +60,14 @@ pub const EACH_COLLECTION: usize = 1_024;
 
 /// Read one document: the syntax layer under the limits, then the no-null rule at every depth.
 pub fn read_document(text: &str) -> Result<JVal, Refusal> {
-    let value = read(text, &SYNTAX_LIMITS).map_err(|r| match r {
+    read_document_within(text, &SYNTAX_LIMITS)
+}
+
+/// [`read_document`] under a host's declared limits (§10.8) in place of [`SYNTAX_LIMITS`]. A
+/// declared limit is deployment policy: a document past it is refused `limit-exceeded`, naming the
+/// limit and the declared value, exactly as a breach of the wire's own limits is.
+pub fn read_document_within(text: &str, limits: &JsonLimits) -> Result<JVal, Refusal> {
+    let value = read(text, limits).map_err(|r| match r {
         JsonRefusal::Malformed(e) => Refusal::new(
             "malformed-json",
             format!("the document is not JSON ({})", e.kind.as_str()),

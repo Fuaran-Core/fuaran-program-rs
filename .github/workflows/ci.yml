@@ -11,6 +11,12 @@
 # so `../fuaran-core-rs` and `../fuaran-program-spec` resolve with no override. Both are public, so
 # the checkouts are anonymous. The whole gate is run.ps1, so CI and the one-command entry point
 # cannot diverge.
+#
+# Three legs beside it (Phase 2269): the embedded gate (tools/embedded-gate.ps1: the device image's
+# flash, static RAM and worst-case stack against their budgets on the RA4M1) and the fuzz targets'
+# properties replayed on stable over the corpus and its mutations, both in the build job; the static
+# library for the ESP32-S3 (xtensa), which needs the Espressif toolchain; and the cargo-fuzz targets,
+# which need nightly.
 
 name: CI
 
@@ -63,3 +69,82 @@ jobs:
       - name: Gate (run.ps1)
         shell: pwsh
         run: ./run.ps1 -Embedded
+
+      - name: Embedded gate (size and worst-case stack, RA4M1)
+        shell: pwsh
+        run: ./tools/embedded-gate.ps1
+
+      - name: Fuzz properties, replayed on stable
+        working-directory: fuaran-program-rs/fuzz
+        run: cargo run --release -p fuaran-program-fuzz-harness --bin differential -- replay ../../fuaran-program-spec/wire-fixtures 2269 20000
+
+  xtensa:
+    # The board's ESP32-S3 links the same static library. Its target needs the Espressif toolchain.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: fuaran-program-rs/embedded
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: fuaran-program-rs
+
+      - name: Check out the Core spine
+        uses: actions/checkout@v4
+        with:
+          repository: Fuaran-Core/fuaran-core-rs
+          path: fuaran-core-rs
+
+      - name: Install the Espressif toolchain
+        run: |
+          cargo install espup --locked
+          espup install --targets esp32s3
+
+      - name: Build the static library for xtensa-esp32s3-none-elf
+        run: |
+          . ~/export-esp.sh
+          cargo +esp build --release --lib --target xtensa-esp32s3-none-elf -Zbuild-std=core,alloc
+
+  fuzz:
+    # The cargo-fuzz targets (fuzz/fuzz_targets/), each for a bounded time, seeded from the corpus.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: fuaran-program-rs/fuzz
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: fuaran-program-rs
+
+      - name: Check out the Core spine
+        uses: actions/checkout@v4
+        with:
+          repository: Fuaran-Core/fuaran-core-rs
+          path: fuaran-core-rs
+
+      - name: Check out the specification corpus
+        uses: actions/checkout@v4
+        with:
+          repository: Fuaran-Core/fuaran-program-specification
+          path: fuaran-program-spec
+
+      - name: Set up nightly and cargo-fuzz
+        run: |
+          rustup toolchain install nightly --profile minimal
+          cargo +nightly install cargo-fuzz --locked
+
+      - name: Seed the corpora from the specification's documents
+        run: |
+          mkdir -p corpus/decode corpus/gate
+          i=0
+          for f in $(find ../../fuaran-program-spec/wire-fixtures -name '*.json' ! -name manifest.json ! -path '*driver-semantics*'); do
+            i=$((i+1))
+            { printf '\000'; cat "$f"; } > "corpus/decode/seed-$i"
+            cp "$f" "corpus/gate/seed-$i"
+          done
+
+      - name: Fuzz the decoder
+        run: cargo +nightly fuzz run decode corpus/decode -- -max_total_time=120
+
+      - name: Fuzz the gate
+        run: cargo +nightly fuzz run gate corpus/gate -- -max_total_time=120

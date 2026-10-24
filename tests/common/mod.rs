@@ -2,6 +2,7 @@
 
 #![allow(dead_code)]
 
+pub mod run;
 pub mod toy;
 
 use std::path::{Path, PathBuf};

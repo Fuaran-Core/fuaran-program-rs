@@ -527,35 +527,43 @@ pub fn encode_effect(e: &Sound) -> String {
     )
 }
 
+/// §5.2's envelope is read in declaration order, not by name (rules 3 and 6 do not apply to it):
+/// exactly `kind`, `nodeId`, `volume`, in that order, as the reference's toy reader reads it.
 pub fn decode_effect(v: &JVal) -> Result<Sound, Refusal> {
-    match v.field("kind") {
-        Some(JVal::Str(k)) if k == "Sound" => {
-            let o = Obj::declared(
-                v,
-                &["kind", "nodeId", "volume"],
-                "the effect",
-                "missing-member",
-            )?;
-            let node_id = o.string("nodeId")?;
+    let JVal::Obj(members) = v else {
+        return Err(Refusal::new(
+            "missing-member",
+            "the effect is not an object",
+        ));
+    };
+    match members.as_slice() {
+        [(k, JVal::Str(kind)), (n, JVal::Str(node_id)), (m, volume)]
+            if k == "kind" && kind == "Sound" && n == "nodeId" && m == "volume" =>
+        {
+            let volume = integer(volume)
+                .filter(|v| *v <= i64::from(i32::MAX))
+                .ok_or_else(|| {
+                    Refusal::new("missing-member", "the effect's volume is not a count")
+                })?;
             if !is_identifier(node_id) {
                 return Err(Refusal::new(
                     "missing-member",
                     "the effect's nodeId is not an identifier",
                 ));
             }
-            let volume = integer(o.required("volume")?).ok_or_else(|| {
-                Refusal::new("missing-member", "the effect's volume is not a count")
-            })?;
             Ok(Sound {
                 node_id: node_id.to_string(),
                 volume,
             })
         }
-        Some(JVal::Str(_)) => Err(Refusal::new(
+        [(k, JVal::Str(kind)), ..] if k == "kind" && kind != "Sound" => Err(Refusal::new(
             "unknown-effect-arm",
             "the effect names an arm outside the toy's closed vocabulary",
         )),
-        _ => Err(Refusal::new("missing-member", "the effect carries no kind")),
+        _ => Err(Refusal::new(
+            "missing-member",
+            "a Sound effect spells exactly kind, nodeId, volume, in that order",
+        )),
     }
 }
 

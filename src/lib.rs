@@ -17,6 +17,10 @@
 //! | [`denial`] | the denial-pattern detector over the gate's denials |
 //! | [`journal`] | the bounded ring-buffer journal the clock reading and the limit decisions are recorded in |
 //! | [`wire`] | the program wire's envelopes over a subject's vocabulary, and the derived replay classification |
+//! | [`profile`] | the conformance profiles: `canonical-bytes` and `integer-only` (§10.8) |
+//! | [`device`] | the device build's declared limits and claimed profiles, and its recogniser |
+//! | [`arena`] | the fixed arena a device build allocates from in place of a heap |
+//! | `ffi` | the C ABI a sketch links (feature `ffi`) |
 //!
 //! The crate is `no_std` + `alloc`, so the loop that recognises a command in full before anything
 //! runs can run on the device that receives the command.
@@ -38,13 +42,18 @@ mod prelude {
     pub use alloc::vec::Vec;
 }
 
+pub mod arena;
 pub mod budget;
 pub mod denial;
+pub mod device;
 pub mod envelope;
+#[cfg(feature = "ffi")]
+pub mod ffi;
 pub mod fold;
 pub mod handler;
 pub mod journal;
 pub mod policy;
+pub mod profile;
 pub mod quantity;
 pub mod resolve;
 pub mod window;

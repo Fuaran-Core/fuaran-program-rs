@@ -26,6 +26,10 @@ check it against what it may do — before anything runs, on the device itself.
 | `denial` | the denial-pattern detector: a burst of denials outside the program's envelope, reported and, if the host opts in, answered with a suspension |
 | `journal` | a bounded ring-buffer journal the clock reading and every limit decision are recorded in, which evicts the oldest entry and says so |
 | `wire` | the handler, server-effect, outcome, invocation and logic-tree-reference documents over a subject's vocabulary, every refusal class of Appendix A, the syntactic and program-shape limits, and the derived replay classification |
+| `profile` | the conformance profiles `canonical-bytes` and `integer-only` (§10.8), read in one forward pass after the syntax layer and before any family reader |
+| `device` | the device build's declared limits (depth 16, documents of 256 bytes) and claimed profiles, and its recogniser |
+| `arena` | the fixed arena a device build allocates from in place of a heap, sized from the declared document size |
+| `ffi` | the C ABI a sketch links (feature `ffi`), declared by `include/fuaran_program.h` |
 
 ## The bounded-path declaration
 
@@ -64,6 +68,9 @@ read the corpus from the specification checkout. The legs fail when no checkout 
 that the number of scenarios and vectors they ran is the number the manifest enumerates, and carry a
 probe that a mutated fixture goes red. CI checks out both siblings at these paths.
 
+The crate claims both conformance profiles (§10.8), `canonical-bytes` and `integer-only`, certified in
+`tests/profiles.rs`, and its device build declares a depth of 16 and a largest document of 256 bytes.
+
 ## Build
 
 ```powershell
@@ -73,6 +80,23 @@ pwsh ./run.ps1 -Embedded   # and the no_std build for thumbv7em-none-eabihf
 
 The `ed25519` feature adds the reference signed-envelope verifier; the core paths, and the
 embedded build, carry no cryptography without it.
+
+## The device build
+
+A microcontroller links the recogniser through a C ABI (feature `ffi`, declared by
+`include/fuaran_program.h`): one call recognises one document under the declared limits and both
+profiles, and returns a verdict code. `embedded/` builds it as a static library for
+`thumbv7em-none-eabihf` (the UNO R4 WiFi's RA4M1), with a fixed arena in place of a heap.
+
+```powershell
+pwsh ./tools/embedded-gate.ps1   # flash, static RAM and worst-case stack against their budgets
+```
+
+The fuzz targets are in `fuzz/` (`cargo +nightly fuzz run decode`); their properties also replay on
+stable (`cd fuzz; cargo run --release -p fuaran-program-fuzz-harness --bin differential -- replay
+../../fuaran-program-spec/wire-fixtures 2269 20000`). `fuzz/differential/differential.ps1` compares
+this crate's verdicts with the .NET reference's on the same inputs. DECISIONS.md D8 records the
+choices and the measured figures.
 
 The crate depends on the Core spine, [fuaran-core-rs](https://github.com/Fuaran-Core/fuaran-core-rs),
 checked out beside it.

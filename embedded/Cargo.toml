@@ -1,0 +1,37 @@
+# The device image: the static library a sketch links, and the probe firmware the embedded gate
+# measures (tools/embedded-gate.ps1). Its own workspace, built only for a bare-metal target, so the
+# hosted build of the crate above never sees it.
+[package]
+name = "fuaran-program-device"
+version = "0.0.1-alpha.1"
+edition = "2024"
+rust-version = "1.85"
+description = "fuaran-program's device recogniser as a static library with a C ABI, and the probe image its size and stack gate measures."
+license = "Apache-2.0"
+publish = false
+
+[lib]
+name = "fuaran_program_device"
+crate-type = ["staticlib", "rlib"]
+path = "src/lib.rs"
+
+[[bin]]
+name = "probe"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+fuaran-program = { path = "..", default-features = false, features = ["ffi"] }
+
+[workspace]
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+debug = false

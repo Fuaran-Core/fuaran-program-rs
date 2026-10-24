@@ -18,6 +18,9 @@ std = ["fuaran-core/std"]
 # Ed25519 as the reference signed-envelope verifier and signer (src/envelope.rs). Off by default, so
 # the core paths carry no cryptography and the no_std build is untouched.
 ed25519 = ["dep:ed25519-dalek"]
+# The C ABI a sketch links (src/ffi.rs, include/fuaran_program.h). On a bare-metal target it also
+# installs the device's fixed arena as the global allocator.
+ffi = []
 
 [dependencies]
 # The Rust Core spine (Fuaran-Core/fuaran-core-rs), checked out beside this repository: canonical

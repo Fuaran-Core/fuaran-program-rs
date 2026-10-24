@@ -1,0 +1,33 @@
+# The cargo-fuzz targets (nightly: `cargo +nightly fuzz run decode`). Their bodies are the
+# harness's (harness/), which builds on stable, so the properties are also replayed over the
+# corpus and its mutations without libFuzzer (`harness`'s `differential replay`).
+[package]
+name = "fuaran-program-fuzz"
+version = "0.0.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+fuaran-program-fuzz-harness = { path = "harness" }
+
+[workspace]
+members = [".", "harness"]
+
+[[bin]]
+name = "decode"
+path = "fuzz_targets/decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "gate"
+path = "fuzz_targets/gate.rs"
+test = false
+doc = false
+bench = false

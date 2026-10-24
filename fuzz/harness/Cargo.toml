@@ -1,0 +1,15 @@
+# What the fuzz targets and the differential leg share, on the stable toolchain: the toy subject's
+# codec (the test suite's own witness, tests/common/toy.rs), the verdict a host reaches on one
+# document under each claim, the gate driven over a decoded handler, and the mutation generator.
+[package]
+name = "fuaran-program-fuzz-harness"
+version = "0.0.1-alpha.1"
+edition = "2024"
+rust-version = "1.85"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+fuaran-program = { path = "../..", features = ["std"] }
+fuaran-core = { path = "../../../fuaran-core-rs", default-features = false }
+

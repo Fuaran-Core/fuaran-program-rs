@@ -109,3 +109,66 @@ Five choices, each with its reason:
 Not ported, because the reference has not yet done it: a server effect declaring quantities
 (fuaran#2438), the policy check's move to the bounded tier (fuaran#2440) and halting refusals
 (fuaran#2441).
+
+## D8 — 2026-10-24 — the device build (Phase 2269)
+
+The recogniser has to fit the device it protects: the UNO R4 WiFi's RA4M1, a Cortex-M4F with 256 KB
+of flash and 32 KB of SRAM. Seven choices, each with its reason:
+
+- **Two declared limits size everything.** The device declares a depth of 16 and a largest document
+  of 256 bytes (`src/device.rs`), as §10.8 allows: deployment policy, never a conformance claim, and a
+  document past either is refused `limit-exceeded` naming it. Every other bound is implied by the
+  document size. 68 of the toy run's 77 vectors lie within them; the profile leg names the other nine
+  and the limit each passes.
+- **Both profiles are claimed, and the reader is a forward pass.** `canonical-bytes` is checked by
+  walking the parsed value against the bytes received (members strictly increasing in Ordinal order,
+  each scalar its canonical spelling), which is the verdict of comparing with the canonical rendering
+  without building one; a client effect is held to declaration order (§5.2). `integer-only` reads the
+  tokens. Both run after the syntax layer and before any family reader, in §10.8's order. The leg
+  (`tests/profiles.rs`) certifies every profile vector, recomputes both `outside` lists, and goes red
+  on a repaired vector.
+- **The allocator is a fixed arena, not a heap.** `src/arena.rs` bumps one offset through a static
+  array, returns a freed topmost block and grows the topmost block in place, and is reset after every
+  call through the C ABI, which holds nothing across a call. Its size is computed from the declared
+  document size: `5/2 × size_of::<JVal>()` bytes per document byte plus 1 KB. The factor is the
+  densest shape's cost (a nest of arrays, two bytes per value that allocates, the reader's vector
+  reserving four values before it holds one, and an opaque value cloned once by its family reader),
+  and `tests/embedded.rs` measures it against that shape and the others on a 64-bit host, where every
+  value is at least as large as on the device. It is a measured bound, not a proof. On the device the
+  arena is 11 264 bytes.
+- **Recursion is bounded by the declared depth.** The reader, the profile check and a value's drop
+  each recurse once per level of nesting, and the syntax layer refuses nesting past 16 before it reads
+  it. Nothing else recurses on input.
+- **"Integers only" is what the device admits, not yet what it links.** Under `integer-only` no
+  document carrying a fraction or an exponent is accepted, so the device acts on integers only. But
+  Core's value model holds every number as an `f64` and its reader parses and formats doubles, so the
+  image links the soft-float double routines and the float parser and formatter (each with a frame of
+  1.5 to 2 KB). Removing them needs an integer number model in Core's reader, which is a change to
+  Core's behaviour and is left to Core.
+- **The size and stack gate reads the image's own code.** `tools/embedded-gate.ps1` builds the probe
+  image (`embedded/`: the static library a sketch links, and a minimal firmware linking it the same
+  way) and emits its link-time-optimised assembly in the same compilation. It reads each function's
+  frame and calls, builds the call graph from `Reset`, charges each recursive component once per
+  level of the declared depth, charges an indirect call (only core's formatting makes any) as a call
+  to every function whose address the image takes, and charges each call into the compiler's runtime
+  256 bytes. A stack adjustment it cannot read fails the gate. At this commit: flash 55 100 bytes
+  (budget 64 KB), static RAM 11 548, worst-case stack 6 640 (budget 8 KB), RAM and stack together 18 188
+  (budget 20 KB of the 32 KB). The ESP32-S3 builds the same static library; its target needs the
+  Espressif toolchain, so CI builds it in a job of its own and no image for it is measured.
+- **The C ABI returns codes, not buffers.** `src/ffi.rs` and `include/fuaran_program.h` follow the UI
+  language's Rust host (`fuaran-rs`): stable prefixed `extern "C"` names, input borrowed as a
+  `(ptr, len)` pair for one call, a panic boundary on a hosted build. It differs in one place: a
+  verdict is an integer and its class a static string, so nothing crosses in a library-owned buffer
+  and a device frees nothing.
+
+**Fuzzing.** The cargo-fuzz targets (`fuzz/fuzz_targets/`: the decoder under every claim, and the gate
+over every decodable handler) run on nightly in CI. Their properties live in `fuzz/harness`, which
+builds on stable, so CI also replays them over the corpus and 20 000 deterministic mutations of it.
+The differential leg (`fuzz/differential/differential.ps1`) sets this crate's verdict under each claim
+beside the .NET reference's on the same inputs. Its first run found the toy subject's client-effect
+reader here reading members by name, where §5.2 holds them to declaration order; the reader now reads
+them as the reference does. The disagreements it still finds fall in two classes, neither of them
+this crate's device build: the reference accepts an outcome, an invocation or a logic-tree reference
+whose `$type` names another document, and this crate holds a `RunQuery`'s `source` and `pipeline` as
+opaque values where the reference decodes them under the transform vocabulary they cite. Until both
+are settled the leg is run by hand and is not part of the gate.
