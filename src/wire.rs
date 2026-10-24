@@ -1038,7 +1038,7 @@ pub struct LogicTreeRef {
     pub hash: Option<String>,
 }
 
-fn is_content_address(s: &str) -> bool {
+pub(crate) fn is_content_address(s: &str) -> bool {
     match s.strip_prefix("sha256:") {
         Some(hex) => {
             hex.len() == 64

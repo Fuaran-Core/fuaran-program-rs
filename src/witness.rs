@@ -21,6 +21,7 @@
 
 use crate::prelude::*;
 use fuaran_core::json::JVal;
+use fuaran_core::unit::UnitOfMeasure;
 
 /// The answer an expression gives against a store. A domain whose own resolution has more cases
 /// folds them into [`ExprResolution::Errored`], carrying the message it would have reported.
@@ -96,6 +97,16 @@ pub enum LeafOutcome<F> {
     Decline,
 }
 
+/// A named quantity one leaf spends (D54): a name, a unit of the Core unit algebra, and the leaf's
+/// WORST CASE of it. The amount is the witness's to read off the leaf's arguments — a literal is
+/// the amount, a parameter the top of its range — and the core takes it as declared.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QuantityDeclaration {
+    pub name: String,
+    pub unit: UnitOfMeasure,
+    pub amount: i64,
+}
+
 /// The part of the dispatch axis the FOLD reads: the action view, the expressions it resolves and
 /// the store it writes. What a compute stage needs, and nothing that reads a node.
 pub trait DispatchFold {
@@ -143,6 +154,18 @@ pub trait DispatchFold {
     /// Write one key of the store. Converting the value to the store's own representation is the
     /// store's business.
     fn assign(&self, key: &str, value: JVal, store: Self::Store) -> Self::Store;
+
+    /// Read one key of the store, `None` where it holds nothing. The windowed limits read their
+    /// counters through it, under the reserved prefix (`window`). REQUIRED, with no default: a
+    /// default answering `None` would read every spent window as unspent.
+    fn read(&self, key: &str, store: &Self::Store) -> Option<JVal>;
+
+    /// The named quantities a LEAF spends (D54), each at its worst case, already read off the
+    /// leaf's own arguments. Never handed a non-leaf. A leaf declaring nothing spends nothing, so
+    /// the default is the honest empty declaration; a negative amount is priced as nothing.
+    fn quantities(&self, _leaf: &Self::Action) -> Vec<QuantityDeclaration> {
+        Vec::new()
+    }
 
     /// Whether a key is under the namespace the host reserves for itself, which the fold refuses to
     /// write into.

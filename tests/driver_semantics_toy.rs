@@ -20,9 +20,8 @@ use common::{array, manifest, read_fixture, sha256_hex, str_field};
 use fuaran_core::json::{JVal, parse};
 use fuaran_program::budget::{InteractionBudget, action_cascade_cost, tree_cost};
 use fuaran_program::fold::{self, HandlerArm, Inert};
-use fuaran_program::handler::{
-    AllowList, Gate, Handler, HandlerPlacement, Host, ServerEffect, Stage,
-};
+use fuaran_program::handler::{Gate, Handler, HandlerPlacement, Host, ServerEffect, Stage};
+use fuaran_program::policy::Clause;
 use fuaran_program::resolve::resolve_tree;
 use fuaran_program::witness::{DispatchWitness, WalkWitness};
 
@@ -174,9 +173,9 @@ fn toy_relabel() -> (
         .register("decline", |_| Err("declined by the host".to_string()))
         .constrain(
             "ApplyOps",
-            vec![AllowList {
+            vec![Clause::AllowList {
                 argument: "target".to_string(),
-                admitted: vec!["title".to_string()],
+                permitted: vec!["title".to_string()],
             }],
         );
     let put = |key: &str, value: &str| Put {

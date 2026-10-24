@@ -15,9 +15,13 @@ name = "fuaran_program"
 [features]
 default = []
 std = ["fuaran-core/std"]
+# Ed25519 as the reference signed-envelope verifier and signer (src/envelope.rs). Off by default, so
+# the core paths carry no cryptography and the no_std build is untouched.
+ed25519 = ["dep:ed25519-dalek"]
 
 [dependencies]
 # The Rust Core spine (Fuaran-Core/fuaran-core-rs), checked out beside this repository: canonical
 # JSON, the number form and the reader with its limits record. The path is the working layout; the
 # version requirement keeps a later publish open and fails this build loudly if the spine moves.
 fuaran-core = { version = "0.0.1-alpha.1", path = "../fuaran-core-rs", default-features = false }
+ed25519-dalek = { version = "2.2", default-features = false, optional = true }

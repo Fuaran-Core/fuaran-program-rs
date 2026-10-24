@@ -10,11 +10,19 @@ use fuaran_program::fold::Diagnostic;
 use fuaran_program::wire::{ChildReader, Obj, Refusal, Vocabulary, discriminator, typed};
 use fuaran_program::witness::{
     ActionView, Bound, DispatchFold, DispatchWitness, EffectWitness, ExprResolution, LeafOutcome,
-    OpReach, StateWitness, WalkWitness,
+    OpReach, QuantityDeclaration, StateWitness, WalkWitness,
 };
 
 /// The toy store's host-reserved namespace (§10.6, §10.7).
 pub const RESERVED_PREFIX: &str = "sys.";
+
+/// The toy's one declared quantity: what a `Beep` spends.
+pub const BEEP_MINUTES: &str = "beep-minutes";
+
+/// The toy quantity's unit, parsed from the algebra's own text.
+pub fn minute() -> fuaran_core::unit::UnitOfMeasure {
+    fuaran_core::unit::parse("min").expect("the toy's unit parses")
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Expr {
@@ -675,6 +683,23 @@ impl DispatchFold for Toy {
     fn assign(&self, key: &str, value: JVal, mut store: Store) -> Store {
         store.insert(key.to_string(), value);
         store
+    }
+
+    fn read(&self, key: &str, store: &Store) -> Option<JVal> {
+        store.get(key).cloned()
+    }
+
+    /// A beep SPENDS its volume: the toy's one declared quantity, `beep-minutes` in minutes, read
+    /// off the leaf's own argument (as the reference's toy declares it, Phase 2261).
+    fn quantities(&self, a: &Action) -> Vec<QuantityDeclaration> {
+        match a {
+            Action::Beep(volume) => vec![QuantityDeclaration {
+                name: BEEP_MINUTES.to_string(),
+                unit: minute(),
+                amount: *volume,
+            }],
+            _ => Vec::new(),
+        }
     }
 
     fn is_reserved(&self, key: &str) -> bool {

@@ -72,3 +72,40 @@ The program-shape limits are checked top-down for the two the composition carrie
 depth and the actions a handler declares are counted before the action beneath is read — and the two
 a single action carries (a repeat's bound, an iteration's collection) when that action has been read,
 before the handler is admitted.
+
+## D7 — 2026-10-24 — the server placement's gate (Phase 2268)
+
+Ported from the reference as it stands after its D50–D56: the argument policy's closed clause
+vocabulary with the floor and `Required` (D55, on its canonical-integer reading rather than a lenient
+decode shape); the windowed limits (D52), with the host clock read once per invocation and every
+decision journaled; the declared-quantity worst case and a host's ceilings on it (D54), refused before
+the first stage; the signed envelope's verification by recomputation through a host-supplied
+verifier; the denial detector; and a bounded journal. D5's "not ported: … the signed envelope" no
+longer holds; the rest of D5's list stands.
+
+Five choices, each with its reason:
+
+- **An argument-policy refusal is a HALT, not a denial.** D5's port reported it as `GateRefused`.
+  The reference reports `Failed { capability, reason }` with the clause's token, because the
+  capability exists and the gate admitted it, so neither denial arm of §5.3 is true. The port now
+  does the same. Registration still precedes the gate (§5.3's order), and both denials reach the
+  host's denial sinks.
+- **The envelope is generic over its document.** The reference signs its demanded projection, which
+  this crate does not carry. The preimage, the record, the escape the preimage uses (the demanded
+  encoder's, with short forms for `\n`, `\r` and `\t`, not the canonical one) and the refusals are the
+  reference's byte for byte; the document is a type parameter, so a port of the demanded document
+  plugs in without moving the envelope.
+- **The journal is a ring.** A device has a fixed arena, so the journal holds a declared number of
+  entries, evicts the oldest and counts what it evicted. It is the record, not the replay: the
+  reference's durable interpreter serves recorded steps to a resumed run, and that interpreter is
+  still not ported (D5).
+- **The device's path is one invocation.** `run_invocation` checks the ceilings, judges the windows
+  against the host clock and writes the counters back onto the store it leaves, committed or not. A
+  placement answering calls in the loop keeps the no-clock limiter, under which a windowed clause is
+  refused rather than admitted.
+- **Ed25519 is a feature.** `ed25519-dalek` without its default features, so the core paths and the
+  embedded build carry no cryptography; a signature is standard padded base64 with one spelling.
+
+Not ported, because the reference has not yet done it: a server effect declaring quantities
+(fuaran#2438), the policy check's move to the bounded tier (fuaran#2440) and halting refusals
+(fuaran#2441).

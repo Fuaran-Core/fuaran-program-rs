@@ -9,7 +9,13 @@
 //! | [`fold`] | the bounded fold over the eight view shapes, and the seam a placement answers calls through |
 //! | [`budget`] | the per-interaction resource budget: the cascade's priced cost and the tree's render cost |
 //! | [`resolve`] | re-resolution of the fixed base tree against the store |
-//! | [`handler`] | the two-phase handler placement — plan, perform, commit or report — over the state axis |
+//! | [`handler`] | the two-phase handler placement — plan, perform, commit or report — over the state axis, and the device's one-invocation path |
+//! | [`policy`] | the argument half of the gate: the closed clause vocabulary and its check |
+//! | [`window`] | the limits over time: a count and a quantity per window, a dwell, judged against the host clock |
+//! | [`quantity`] | the named quantities a leaf declares, their worst case, and a host's ceilings on them |
+//! | [`envelope`] | the signed effect envelope, verified by recomputation through a host-supplied verifier |
+//! | [`denial`] | the denial-pattern detector over the gate's denials |
+//! | [`journal`] | the bounded ring-buffer journal the clock reading and the limit decisions are recorded in |
 //! | [`wire`] | the program wire's envelopes over a subject's vocabulary, and the derived replay classification |
 //!
 //! The crate is `no_std` + `alloc`, so the loop that recognises a command in full before anything
@@ -33,8 +39,14 @@ mod prelude {
 }
 
 pub mod budget;
+pub mod denial;
+pub mod envelope;
 pub mod fold;
 pub mod handler;
+pub mod journal;
+pub mod policy;
+pub mod quantity;
 pub mod resolve;
+pub mod window;
 pub mod wire;
 pub mod witness;
