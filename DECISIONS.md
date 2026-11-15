@@ -172,3 +172,34 @@ this crate's device build: the reference accepts an outcome, an invocation or a 
 whose `$type` names another document, and this crate holds a `RunQuery`'s `source` and `pipeline` as
 opaque values where the reference decodes them under the transform vocabulary they cite. Until both
 are settled the leg is run by hand and is not part of the gate.
+
+## D9 — 2026-11-15 — the spine's requirement follows its head, this crate's version holds, and why `main` was red (Phase 2745)
+
+**The raise.** The spine moved from `0.0.1-alpha.1` to `0.0.3-alpha.1` (its D11 and D12, Phases 645 and 664), and a
+requirement on a `0.0.x` pre-release admits no other patch, so this crate stopped resolving beside the spine's head:
+`failed to select a version for the requirement fuaran-core = "^0.0.1-alpha.1"; candidate versions found which didn't
+match: 0.0.3-alpha.1`. The requirement now names `0.0.3-alpha.1`. Both of the spine's changes are to its capability
+registry, which this crate does not use, and the spine modules it does use (`json`, `number`, `unit`, `sha256`) are
+unchanged in every signature this crate calls or exposes (`JVal`, `JsonLimits`, `JsonRefusal`, `UnitOfMeasure`,
+`format_number`, `escape_string`, `ordinal_cmp`): no call site changed.
+
+**This crate's version holds at `0.0.1-alpha.1`.** D2 has a host require this crate by version and path, so the version
+is what tells a host it must change. Nothing a host calls changed: the spine types in this crate's public signatures
+are the same types with the same shape, and the spine is one path checkout, so a host still holding the old spine
+requirement fails to resolve loudly rather than mixing two spines. A host raises its own `fuaran-core` requirement
+to `0.0.3-alpha.1` and keeps `fuaran-program = { version = "0.0.1-alpha.1", path = "../fuaran-program-rs" }`. The
+version moves when a public signature of this crate moves, as the spine's D11.8 moves its own.
+
+**Why `main` was red before the spine moved.** CI run 40096105362 (Phase 2269's last commit, `988d0e7`) failed in
+`--test profiles`: the adoption entry claimed no profile, and `profile/canonical-bytes/handler-member-order` was accepted
+under the empty claim. The run checked out the specification at `084b14d`, the commit before the one recording this
+crate's profile claim and declared limits in its adoption entry
+(`6f2ded8`, committed at 12:58:15Z; the run checked the specification out at 12:57:57Z).
+Run against `084b14d` here, the same two tests fail with the same messages; against the specification's head they
+pass. The cause was a landing-order race between the two repositories, and the test was right to go red: it reads
+the claim from the specification, so a claim the specification has not recorded is not certified. No change here.
+
+**A third defect, found by the gate at the specification's head.** Phase 2620 of the specification added reject
+vectors for members §2 requires to be non-empty. Two of them were accepted here: a `HostCall` whose `into` is present
+and empty, and an outcome whose `performed` holds an empty capability string. Both are now refused as
+`missing-member`; the other twelve were already refused.

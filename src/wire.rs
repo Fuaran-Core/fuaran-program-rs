@@ -402,7 +402,11 @@ pub fn decode_server_effect<V: Vocabulary>(
             Ok(ServerEffect::HostCall {
                 function: o.non_empty("fn")?.to_string(),
                 args: o.required("args")?.clone(),
-                into: o.optional_string("into")?.map(str::to_string),
+                // Optional, and non-empty when present (§2): an empty slot names nothing to bind.
+                into: match o.get("into") {
+                    None => None,
+                    Some(_) => Some(o.non_empty("into")?.to_string()),
+                },
             })
         }
         Some("Notify") => {
@@ -875,7 +879,11 @@ pub fn decode_outcome<V: Vocabulary>(
         .array("performed")?
         .iter()
         .map(|p| match p {
-            JVal::Str(s) => Ok(s.clone()),
+            JVal::Str(s) if !s.is_empty() => Ok(s.clone()),
+            JVal::Str(_) => Err(Refusal::new(
+                "missing-member",
+                "a performed entry is an empty capability string",
+            )),
             _ => Err(Refusal::new(
                 "missing-member",
                 "a performed entry is not a capability string",
