@@ -60,7 +60,7 @@ if ($installed -notcontains $target) { Fail "the $target target is not installed
 Write-Host "==> cargo rustc --release --target $target --bin probe -- --emit=asm,link"
 Push-Location $embedded
 try {
-    $deps = Join-Path $embedded "target/$target/release/deps"
+    $release = Join-Path $embedded "target/$target/release"
     # A fresh compilation every time, so the listing read below is the one this build emitted.
     $global:LASTEXITCODE = 0
     & $cargo clean --release --target $target -p fuaran-program-device
@@ -75,8 +75,12 @@ try {
 finally { Pop-Location }
 
 $elf = Join-Path $embedded "target/$target/release/probe"
-$asm = @(Get-ChildItem $deps -Filter "probe-*.s")
-if ($asm.Count -ne 1) { Fail "expected one assembly listing of the probe, found $($asm.Count)" }
+# Where the listing lands is the toolchain's layout, not a contract: `deps/probe-<hash>.s` up to Rust 1.99,
+# `build/<package>/<hash>/out/probe.s` from 1.100. Search the release directory and require exactly one.
+$asm = @(Get-ChildItem $release -Recurse -File -Filter "probe*.s")
+if ($asm.Count -ne 1) {
+    Fail "expected one assembly listing of the probe under $release, found $($asm.Count) (a listing left by another toolchain's layout is removed with: cargo clean --release --target $target)"
+}
 
 # ---- 1-2. Size, from the ELF section headers ----------------------------------------------------
 $bytes = [System.IO.File]::ReadAllBytes($elf)
