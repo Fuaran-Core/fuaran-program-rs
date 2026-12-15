@@ -237,3 +237,35 @@ tests did not compile), except the saturation row, which this crate already met.
 **The version moves to `0.0.2-alpha.1`**, on D9's rule: `Clause` and `ConstraintDefect` gain a variant each, so an
 exhaustive match in a host stops compiling. `embedded/` and `fuzz/` depend by path and move with it; a host's
 requirement names the new version. The device image stays inside its budgets (the embedded gate, green).
+
+## D11 — 2026-12-15 — every node costs a step, and nothing lowers past a ceiling (Phase 3032)
+
+**The defects, as measured here before the change** (`tests/expansion_cap.rs`, seven of its twelve rows red).
+`action_cascade_cost` summed a sequence from 0 and priced an `Each` as its elements times its body, so an empty
+sequence and an iteration over nothing cost nothing and `Repeat(1024, Each(1024, Seq []))` priced at 1 while its run
+walks a million empty passes. The step price did NOT lower an `Each` here (it already priced elements times body), so
+the 2 KB bomb of four nested iterations of 220 was priced at once; but `quantity::cost` and `quantity::declared`
+substituted every element of every level (the quantity row ran past its bound), and the handler decoder, which
+measures the declared form, admitted the document, so a handler's admission (`handler::admit`) lowered it. A negative
+amount was already priced as nothing (`max(0)` at the leaf) and the walk cost is unsigned, so the reference's
+negative-operand defect has no counterpart here; the arithmetic now floors at 0 anyway, as the reference's does.
+
+**The rule, the reference's (its D104), token for token.**
+
+1. **Every node costs at least one step**: a sequence is `max(1, sum)`, an `Each` `max(1, elements x body)`.
+   Quantities do not move.
+2. **[`budget::lowered_size`] measures the lowered form from the declared one**, iterative and saturating: a node
+   is one, a sequence one plus its members, a selection one plus both arms, a repeat one plus its body, an `Each`
+   one plus elements times body. **[`budget::MAX_LOWERED_ACTIONS`] = 65 536.**
+3. **The decoder refuses a stage action past it** as `limit-exceeded`, limit `loweredActions`, once the declared form
+   is within §2.11 — a host-declared limit in the specification's sense, so no vector moves.
+4. **`quantity::cost` prices an action past it at [`quantity::SATURATION`]**, and `quantity::declared` reads its
+   pairs off the declared form, neither lowering anything.
+
+**Parity.** The rows mirror the reference's `ExpansionCapTests` as figures and tokens: the class and the limit name
+are byte-identical; the detail is each host's own sentence, as for every other §2.11 limit. Two figures differ by
+type and not by rule: this crate's step price is `u64`, so the bomb prices at its exact 220^4 where the reference's
+32-bit figure saturates — both past every budget.
+
+**The version holds at `0.0.2-alpha.1`** (D10's open slot): `lowered_size` and `MAX_LOWERED_ACTIONS` are additive, no
+public type gains a variant, and the price only rises.

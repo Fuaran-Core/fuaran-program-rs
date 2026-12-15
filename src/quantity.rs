@@ -12,6 +12,7 @@
 //! spends nothing here; the windowed limits ([`crate::window`]) bound what effects carry over time.
 //! A server effect declaring quantities is fuaran#2438's.
 
+use crate::budget::{MAX_LOWERED_ACTIONS, lowered_size};
 use crate::prelude::*;
 use crate::witness::{ActionView, Bound, DispatchFold};
 use fuaran_core::unit::{self, UnitOfMeasure};
@@ -20,12 +21,14 @@ use fuaran_core::unit::{self, UnitOfMeasure};
 /// as it, and never wraps.
 pub const SATURATION: i64 = i32::MAX as i64;
 
+/// Saturating and NON-NEGATIVE (fuaran#3032): a worst case is a count, so a negative operand is
+/// read as nothing, as the reference's `satAdd` / `satMul` read it.
 fn sat_add(a: i64, b: i64) -> i64 {
-    a.saturating_add(b).min(SATURATION)
+    a.max(0).saturating_add(b.max(0)).min(SATURATION)
 }
 
 fn sat_mul(a: i64, b: i64) -> i64 {
-    a.saturating_mul(b).min(SATURATION)
+    a.max(0).saturating_mul(b.max(0)).min(SATURATION)
 }
 
 /// How a priced frame combines the frames beneath it.
@@ -49,13 +52,18 @@ enum Frame<A> {
 /// element substituted, so a leaf reading the element declares what that element makes it spend —
 /// and a leaf is what it declares under the pair, a negative amount priced as nothing. The
 /// assignment, the call and the guard spend nothing. Saturating at [`SATURATION`], and iterative,
-/// as the cascade cost is.
+/// as the cascade cost is. An action lowering past [`MAX_LOWERED_ACTIONS`] is priced at
+/// [`SATURATION`], which every ceiling refuses, without one body built (fuaran#3032); the decoder
+/// refuses such a stage action first.
 pub fn cost<D: DispatchFold>(
     fold: &D,
     name: &str,
     unit: &UnitOfMeasure,
     action: &D::Action,
 ) -> i64 {
+    if lowered_size(fold, action) > MAX_LOWERED_ACTIONS {
+        return SATURATION;
+    }
     let mut work: Vec<Frame<D::Action>> = vec![Frame::Visit(action.clone())];
     let mut values: Vec<i64> = Vec::new();
     while let Some(frame) = work.pop() {
@@ -126,8 +134,11 @@ pub fn cost<D: DispatchFold>(
 }
 
 /// Every (name, unit) pair some leaf of the action declares, distinct, in the order the walk first
-/// meets them — through the lowered form of an `Each`, exactly as the price reads it.
+/// meets them — through the lowered form of an `Each`, exactly as the price reads it. An action
+/// lowering past [`MAX_LOWERED_ACTIONS`] is read off its DECLARED form instead, no `Each` lowered
+/// (fuaran#3032), and [`cost`] prices each pair at the bound.
 pub fn declared<D: DispatchFold>(fold: &D, action: &D::Action) -> Vec<(String, UnitOfMeasure)> {
+    let lower = lowered_size(fold, action) <= MAX_LOWERED_ACTIONS;
     let mut out: Vec<(String, UnitOfMeasure)> = Vec::new();
     let mut work: Vec<D::Action> = vec![action.clone()];
     while let Some(a) = work.pop() {
@@ -146,12 +157,18 @@ pub fn declared<D: DispatchFold>(fold: &D, action: &D::Action) -> Vec<(String, U
                 collection,
                 placeholder,
                 body,
-            } => work.extend(
-                collection
-                    .iter()
-                    .rev()
-                    .map(|element| fold.substitute(&placeholder, element, &body)),
-            ),
+            } => {
+                if lower {
+                    work.extend(
+                        collection
+                            .iter()
+                            .rev()
+                            .map(|element| fold.substitute(&placeholder, element, &body)),
+                    )
+                } else {
+                    work.push(body)
+                }
+            }
             ActionView::Leaf => {
                 for q in fold.quantities(&a) {
                     if !out.iter().any(|(n, u)| *n == q.name && *u == q.unit) {

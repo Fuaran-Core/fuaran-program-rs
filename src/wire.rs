@@ -11,6 +11,7 @@
 //! with an undeclared member refused (rule 9). A refusal names its class from Appendix A and never
 //! echoes a string the document chose.
 
+use crate::budget::{MAX_LOWERED_ACTIONS, lowered_size};
 use crate::fold::Diagnostic;
 use crate::handler::{Denial, Handler, HandlerDiagnostic, HandlerReport, ServerEffect, Stage};
 use crate::prelude::*;
@@ -324,6 +325,25 @@ fn decode_stage_action<V: Vocabulary>(
     Ok(action)
 }
 
+/// Refuse a stage action whose LOWERED form passes [`MAX_LOWERED_ACTIONS`] (fuaran#3032, reference
+/// D104): a host-declared limit, measured from the declared form once it is within §2.11, before
+/// any walk lowers an `Each`. Within the shape limits a 2 KB document still lowers to 10^9 bodies.
+fn refuse_lowered_size<V: Vocabulary>(
+    vocab: &V,
+    action: &V::Action,
+    path: &str,
+) -> Result<(), Refusal> {
+    if lowered_size(vocab, action) > MAX_LOWERED_ACTIONS {
+        return Err(Refusal::limit(
+            "loweredActions",
+            format!(
+                "{path}: the action lowers past the loweredActions limit of {MAX_LOWERED_ACTIONS}"
+            ),
+        ));
+    }
+    Ok(())
+}
+
 /// Refuse a call declaring a result target at any depth the composition shapes reach (§9.5).
 fn refuse_declared_target<V: Vocabulary>(vocab: &V, action: &V::Action) -> Result<(), Refusal> {
     let mut pending = vec![action.clone()];
@@ -534,6 +554,7 @@ pub fn decode_handler<V: Vocabulary>(
                     1,
                     &format!("stages[{index}].action"),
                 )?;
+                refuse_lowered_size(vocab, &action, &format!("stages[{index}].action"))?;
                 refuse_declared_target(vocab, &action)?;
                 stages.push(Stage::Compute(action));
             }
