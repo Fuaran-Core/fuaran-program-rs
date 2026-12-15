@@ -203,3 +203,37 @@ the claim from the specification, so a claim the specification has not recorded 
 vectors for members §2 requires to be non-empty. Two of them were accepted here: a `HostCall` whose `into` is present
 and empty, and an outcome whose `performed` holds an empty capability string. Both are now refused as
 `missing-member`; the other twelve were already refused.
+
+## D10 — 2026-12-15 — the argument policy reads every JSON shape or refuses it, and `AllowPrefix` is ported (Phase 3031)
+
+**The defect.** `arguments` read a host call's top-level strings and the numbers that are integers inside the
+wire's 32-bit range, and dropped every other member. A dropped member is one no clause sees, so every clause on
+its argument passed vacuously: `AtMost { n, 100 }` admitted `3000000000`, `100000.0`, `true`, `{}` and `[...]`,
+and a deny-list was dodged by wrapping the refused name in an array. `AllowPrefix`, the reference's path bound
+(its D80), was not ported at all.
+
+**The rule, the reference's (its D103), token for token.**
+
+1. **A number is read in every JSON shape, exactly**: a `Num` that is whole and inside `[-2^63, 2^63)` is read as
+   the decimal text of its `i64`, then judged by `integer_of`'s canonical reading. Fractions stay outside: every
+   numeric clause is an integer bound.
+2. **What no clause can read is named, never dropped.** [`policy::uncheckable`] names a host call's members whose
+   value is `null`, a boolean, an array, an object, a fraction, a non-finite number or a magnitude past `i64`.
+   Every clause naming such an argument — the value clauses, `Required` and `QuantityPerWindow` — refuses it as
+   `ConstraintDefect::UnexpectedArgType` (`argument-type-unexpected:<argument>`), before any value is judged and
+   before the limiter is asked. A member no clause names refuses nothing. [`policy::arguments`] — what a
+   handler's reach shows — still names only readable values.
+3. **A summed quantity saturates**, as `quantity_of` already did here; the reference now does the same.
+4. **`Clause::AllowPrefix { argument, prefixes }`**, on [`policy::under_prefix`]'s reading: ordinal on the value as
+   carried, the prefix ending at a separator, an empty prefix admitting nothing, and a value with a `..`
+   segment, an empty segment (two adjacent `/` or `\`) or a NUL refused, never cleaned. Refused under the
+   allow-list's token, vacuous over an absent argument, an empty list admitting no value.
+
+**Parity.** The program wire specification carries no argument-policy vectors, so the two hosts are held to one
+rule by mirrored rows: `tests/server_gate.rs` asserts, as refusal tokens, the rows the reference's argument-policy
+suites assert. The rows were seen red here before the change (the four shape tests failed; the `AllowPrefix`
+tests did not compile), except the saturation row, which this crate already met.
+
+**The version moves to `0.0.2-alpha.1`**, on D9's rule: `Clause` and `ConstraintDefect` gain a variant each, so an
+exhaustive match in a host stops compiling. `embedded/` and `fuzz/` depend by path and move with it; a host's
+requirement names the new version. The device image stays inside its budgets (the embedded gate, green).

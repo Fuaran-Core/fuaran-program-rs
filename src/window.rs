@@ -89,7 +89,8 @@ impl WindowedLimit {
                 | Clause::DenyList { .. }
                 | Clause::AtMost { .. }
                 | Clause::AtLeast { .. }
-                | Clause::Required(_) => {}
+                | Clause::Required(_)
+                | Clause::AllowPrefix { .. } => {}
             }
         }
         Ok(declared)

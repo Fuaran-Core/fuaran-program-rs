@@ -25,7 +25,9 @@ use fuaran_program::handler::{
     Stage, admit, handler_quantities, run_handler, run_invocation,
 };
 use fuaran_program::journal::{Journal, JournalEntry, JournalPhase};
-use fuaran_program::policy::{Clause, ConstraintDefect, arguments, integer_of, payload_bytes};
+use fuaran_program::policy::{
+    Clause, ConstraintDefect, arguments, integer_of, payload_bytes, uncheckable, under_prefix,
+};
 use fuaran_program::quantity::{self, QuantityCeiling, QuantityDemand, QuantityFinding};
 use fuaran_program::window::{
     CLOCK_CAPABILITY, LIMIT_CAPABILITY, WindowCounter, WindowDecision, WindowedLimit, decide,
@@ -224,7 +226,7 @@ fn integers_read_only_in_their_canonical_spelling() {
 }
 
 #[test]
-fn a_host_call_names_its_top_level_strings_and_integers_and_nothing_else() {
+fn a_host_call_names_its_strings_and_whole_numbers_and_the_rest_are_uncheckable() {
     let effect = ServerEffect::<Relabel>::HostCall {
         function: "heat".to_string(),
         args: obj(&[
@@ -241,8 +243,14 @@ fn a_host_call_names_its_top_level_strings_and_integers_and_nothing_else() {
         arguments(&Toy, &effect),
         vec![
             ("zone".to_string(), "oven".to_string()),
-            ("minutes".to_string(), "30".to_string())
+            ("minutes".to_string(), "30".to_string()),
+            ("huge".to_string(), "3000000000".to_string())
         ]
+    );
+    // Phase 3031: what no clause can read is named, never dropped.
+    assert_eq!(
+        uncheckable(&effect),
+        vec!["ratio".to_string(), "on".to_string(), "nested".to_string()]
     );
 }
 
@@ -258,17 +266,17 @@ fn at_most_bounds_a_number_and_refuses_what_it_cannot_read() {
     assert!(run(&host, &heat(n(90))).committed);
     assert!(run(&host, &heat(n(-5))).committed);
     assert!(run(&host, &heat(s("90"))).committed, "canonical text reads");
-    for over in [n(91), s("05"), s("ninety"), JVal::Num(1.5)] {
-        let reason = match over {
-            JVal::Num(f) if f.fract() != 0.0 => None,
-            _ => Some("argument-not-allowed:minutes"),
-        };
-        match reason {
-            Some(r) => assert_eq!(refusal(&host, &heat(over)), failed("host:heat", r)),
-            // A fraction is not an argument at all: the clause is vacuous over it.
-            None => assert!(run(&host, &heat(over)).committed),
-        }
+    for over in [n(91), s("05"), s("ninety"), JVal::Num(3_000_000_000.0)] {
+        assert_eq!(
+            refusal(&host, &heat(over)),
+            failed("host:heat", "argument-not-allowed:minutes")
+        );
     }
+    // A fraction no clause can read is refused, never passed over (Phase 3031).
+    assert_eq!(
+        refusal(&host, &heat(JVal::Num(1.5))),
+        failed("host:heat", "argument-type-unexpected:minutes")
+    );
     // Vacuous where the effect names nothing under the argument.
     assert!(
         run(
@@ -329,8 +337,8 @@ fn required_decides_presence_and_composes_with_the_floor() {
             &host,
             &handler(vec![call("heat", obj(&[("minutes", obj(&[]))]))])
         ),
-        failed("host:heat", "argument-required:minutes"),
-        "a nested value is not present"
+        failed("host:heat", "argument-type-unexpected:minutes"),
+        "a nested value is refused under its own token, not read as given (Phase 3031)"
     );
     assert_eq!(
         refusal(&host, &heat(n(0))),
@@ -418,9 +426,299 @@ fn every_refusal_token_names_the_declaration() {
             ConstraintDefect::Missing("minutes".to_string()),
             "argument-required:minutes",
         ),
+        (
+            ConstraintDefect::UnexpectedArgType("minutes".to_string()),
+            "argument-type-unexpected:minutes",
+        ),
     ] {
         assert_eq!(defect.describe(), token);
     }
+}
+
+// ─── every JSON shape is read or refused, never dropped (Phase 3031) ───────────────────────────
+//
+// The same rows the reference asserts (its `BoundedArgumentPolicyTests` and `AtMostTests`), as
+// refusal tokens: a whole number in any JSON shape is evaluated exactly, and a value no clause can
+// read refuses every clause that names its argument.
+
+/// A limiter that admits, and keeps the quantity it was asked about.
+#[derive(Default)]
+struct Seen(Option<i64>);
+
+impl fuaran_program::window::Limiter for Seen {
+    fn decide(
+        &mut self,
+        _capability: &str,
+        _limit: &WindowedLimit,
+        quantity: i64,
+    ) -> Result<(), ConstraintDefect> {
+        self.0 = Some(quantity);
+        Ok(())
+    }
+}
+
+/// The policy's verdict over one host call's members, as its refusal token, and the quantity the
+/// limiter was asked about.
+fn policy_token(clauses: &[Clause], members: &[(&str, JVal)]) -> (Result<(), String>, Option<i64>) {
+    let effect = ServerEffect::<Relabel>::HostCall {
+        function: "heat".to_string(),
+        args: obj(members),
+        into: None,
+    };
+    let mut seen = Seen::default();
+    let verdict = fuaran_program::policy::check(&Toy, clauses, &effect, &mut seen)
+        .map_err(|defect| defect.describe());
+    (verdict, seen.0)
+}
+
+fn token(clauses: &[Clause], members: &[(&str, JVal)]) -> Result<(), String> {
+    policy_token(clauses, members).0
+}
+
+fn refused(token: &str) -> Result<(), String> {
+    Err(token.to_string())
+}
+
+#[test]
+fn a_number_in_any_json_shape_is_evaluated_exactly_against_at_most_100() {
+    let hundred = [Clause::AtMost {
+        argument: "n".to_string(),
+        limit: 100,
+    }];
+    for (value, want) in [
+        (100_000.0, refused("argument-not-allowed:n")),
+        (3_000_000_000.0, refused("argument-not-allowed:n")),
+        (-3_000_000_000.0, Ok(())),
+        (100.0, Ok(())),
+        (101.0, refused("argument-not-allowed:n")),
+        (1e18, refused("argument-not-allowed:n")),
+    ] {
+        assert_eq!(token(&hundred, &[("n", JVal::Num(value))]), want, "{value}");
+    }
+}
+
+#[test]
+fn a_value_no_clause_can_read_refuses_every_clause_that_names_its_argument() {
+    let uncheckable = [
+        obj(&[]),
+        obj(&[("n", n(1))]),
+        JVal::Bool(true),
+        JVal::Bool(false),
+        JVal::Arr(Vec::new()),
+        JVal::Arr(vec![n(1000)]),
+        JVal::Num(1.5),
+        JVal::Num(-0.5),
+        JVal::Num(f64::NAN),
+        JVal::Num(f64::INFINITY),
+        JVal::Num(f64::NEG_INFINITY),
+        JVal::Num(1e300),
+        JVal::Null,
+    ];
+    let n_ = || "n".to_string();
+    let clauses = [
+        vec![Clause::AtMost {
+            argument: n_(),
+            limit: 100,
+        }],
+        vec![Clause::AtLeast {
+            argument: n_(),
+            limit: 0,
+        }],
+        vec![Clause::AllowList {
+            argument: n_(),
+            permitted: vec!["1".to_string(), "true".to_string(), "{}".to_string()],
+        }],
+        vec![Clause::DenyList {
+            argument: n_(),
+            refused: vec!["admin".to_string()],
+        }],
+        vec![Clause::Required(n_())],
+    ];
+    for declared in &clauses {
+        for value in &uncheckable {
+            assert_eq!(
+                token(declared, &[("n", value.clone())]),
+                refused("argument-type-unexpected:n"),
+                "{declared:?} over {value:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_deny_list_is_not_dodged_by_wrapping_the_refused_value() {
+    let deny = [Clause::DenyList {
+        argument: "role".to_string(),
+        refused: vec!["admin".to_string()],
+    }];
+    assert_eq!(
+        token(&deny, &[("role", JVal::Arr(vec![s("admin")]))]),
+        refused("argument-type-unexpected:role")
+    );
+    assert_eq!(
+        token(&deny, &[("role", obj(&[("role", s("admin"))]))]),
+        refused("argument-type-unexpected:role")
+    );
+}
+
+#[test]
+fn a_quantity_no_clause_can_read_is_refused_before_the_limiter_and_a_whole_float_is_counted() {
+    let clauses = [Clause::QuantityPerWindow {
+        argument: "kwh".to_string(),
+        quantity: 100,
+        window: 3600,
+    }];
+    assert_eq!(
+        policy_token(&clauses, &[("kwh", JVal::Bool(true))]),
+        (refused("argument-type-unexpected:kwh"), None),
+        "never counted"
+    );
+    assert_eq!(
+        policy_token(&clauses, &[("kwh", JVal::Num(3e9))]),
+        (Ok(()), Some(3_000_000_000)),
+        "the number itself"
+    );
+}
+
+#[test]
+fn a_shape_on_an_argument_no_clause_names_refuses_nothing() {
+    let clauses = [
+        Clause::AtMost {
+            argument: "n".to_string(),
+            limit: 5,
+        },
+        Clause::Ceiling(1000),
+    ];
+    assert_eq!(
+        token(
+            &clauses,
+            &[
+                ("n", n(3)),
+                ("flag", JVal::Bool(true)),
+                ("meta", obj(&[("k", s("v"))])),
+                ("ratio", JVal::Num(0.5)),
+            ]
+        ),
+        Ok(())
+    );
+    assert_eq!(
+        token(
+            &[Clause::Required("flag".to_string())],
+            &[("flag", JVal::Num(2.0))]
+        ),
+        Ok(()),
+        "a whole float is given"
+    );
+}
+
+#[test]
+fn a_summed_quantity_saturates_and_never_wraps_to_a_negative() {
+    let clauses = [Clause::QuantityPerWindow {
+        argument: "kwh".to_string(),
+        quantity: 100,
+        window: 3600,
+    }];
+    let members: Vec<(&str, JVal)> = (0..10).map(|_| ("kwh", s("999999999999999999"))).collect();
+    assert_eq!(
+        policy_token(&clauses, &members),
+        (Ok(()), Some(i64::MAX)),
+        "the limiter sees the saturated sum, over every cap"
+    );
+}
+
+// ─── a path bounded by its prefix (the reference's D80, ported by Phase 3031) ──────────────────
+
+#[test]
+fn under_prefix_is_the_references_rule_row_for_row() {
+    for (prefix, value, want) in [
+        // The reference's D80 rows (its `AllowPrefixTests`).
+        ("archive/", "archive/x", true),
+        ("archive/", "archive/2026/x.md", true),
+        ("archive/", "archive/", true),
+        ("archive", "archive/x", true),
+        ("archive", "archive", true),
+        ("archive/", "archive", false),
+        ("archive/", "archive-old/x", false),
+        ("archive", "archive-old/x", false),
+        ("archive", "archivex", false),
+        ("archive/", "archive/../secrets/x", false),
+        ("archive/", "archive/x/../../secrets", false),
+        ("archive/", "archive/..", false),
+        ("archive/", "archive/x\\..\\..\\secrets", false),
+        ("archive/", "archive/..x/y", true),
+        ("archive/", "Archive/x", false),
+        ("archive/", "/archive/x", false),
+        ("", "archive/x", false),
+        ("", "", false),
+        // Phase 3031: a NUL and an empty segment.
+        ("/safe/", "/safe//../secret", false),
+        ("/safe/", "/safe//secret", false),
+        ("/safe/", "//safe/x", false),
+        ("/safe/", "/safe/x//y", false),
+        ("/safe/", "/safe/x\\\\y", false),
+        ("/safe/", "/safe/x/\\y", false),
+        ("/safe", "/safe//x", false),
+        ("/safe/", "/safe/x\u{0}", false),
+        ("/safe/", "/safe/x\u{0}/../../secret", false),
+        ("/safe/", "/safe/\u{0}", false),
+        ("/safe/", "/safe/x/", true),
+        ("/safe/", "/safe/x/y", true),
+        ("/", "/x", true),
+        ("/", "/", true),
+    ] {
+        assert_eq!(
+            under_prefix(prefix, value),
+            want,
+            "{prefix:?} over {value:?}"
+        );
+    }
+}
+
+#[test]
+fn allow_prefix_refuses_under_the_allow_lists_token_and_is_vacuous_over_an_absent_argument() {
+    let safe = [Clause::AllowPrefix {
+        argument: "path".to_string(),
+        prefixes: vec!["/safe/".to_string()],
+    }];
+    assert_eq!(token(&safe, &[("path", s("/safe/x.md"))]), Ok(()));
+    for value in [
+        "/safe//../secret",
+        "/safe//x",
+        "/safe/x\u{0}.txt",
+        "/safe/../x",
+        "/other/x",
+    ] {
+        assert_eq!(
+            token(&safe, &[("path", s(value))]),
+            refused("argument-not-allowed:path"),
+            "{value:?}"
+        );
+    }
+    assert_eq!(token(&safe, &[]), Ok(()), "nothing named");
+    assert_eq!(
+        token(&safe, &[("other", s("/secrets/x"))]),
+        Ok(()),
+        "another argument"
+    );
+    assert_eq!(
+        token(&safe, &[("path", s("/safe/a")), ("path", s("/other/b"))]),
+        refused("argument-not-allowed:path"),
+        "every value must be under some prefix"
+    );
+    let none = [Clause::AllowPrefix {
+        argument: "path".to_string(),
+        prefixes: Vec::new(),
+    }];
+    assert_eq!(
+        token(&none, &[("path", s("/safe/x"))]),
+        refused("argument-not-allowed:path"),
+        "an empty declaration admits no value"
+    );
+    assert_eq!(
+        token(&safe, &[("path", JVal::Arr(vec![s("/safe/x")]))]),
+        refused("argument-type-unexpected:path"),
+        "a shape no clause can read"
+    );
 }
 
 // ─── the windowed limits ────────────────────────────────────────────────────────────────────────

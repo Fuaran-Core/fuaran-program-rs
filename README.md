@@ -19,7 +19,7 @@ check it against what it may do — before anything runs, on the device itself.
 | `budget` | the cascade's priced cost and the tree's render cost, iterative and saturating |
 | `resolve` | re-resolution of the fixed base tree against the store |
 | `handler` | a handler run in two phases — plan, then perform the staged acts — with the registry, the gate and the argument policy consulted before anything runs, and the handler the unit of atomicity; and the device's one-invocation path, which refuses an over-ceiling program before its first stage |
-| `policy` | the argument half of the gate: the closed clause vocabulary (allow- and deny-lists, a payload ceiling, `AtMost`, `AtLeast`, `Required`, a label, and the three windowed clauses) and its check, every refusal naming the declaration and never the value |
+| `policy` | the argument half of the gate: the closed clause vocabulary (allow- and deny-lists, a path prefix, a payload ceiling, `AtMost`, `AtLeast`, `Required`, a label, and the three windowed clauses) and its check, every refusal naming the declaration and never the value; a number read exactly in any JSON shape, and a value no clause can read refused rather than dropped |
 | `window` | limits over time: a count and a quantity per fixed window and a minimum dwell, judged against a host clock read once per invocation, the counters kept under the host-reserved prefix |
 | `quantity` | the named quantities a leaf declares, typed by the Core unit algebra; their worst case, priced from the tree; and a host's ceilings on them, which convert nothing |
 | `envelope` | the signed effect envelope, verified by recomputation through a host-supplied verifier; Ed25519 as the reference verifier and signer behind the `ed25519` feature |

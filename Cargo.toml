@@ -1,6 +1,6 @@
 [package]
 name = "fuaran-program"
-version = "0.0.1-alpha.1"
+version = "0.0.2-alpha.1"
 edition = "2024"
 rust-version = "1.85"
 description = "Fuaran Program's generic core in Rust: the witness contract on three axes, the bounded fold, the budget, re-resolution and the two-phase handler placement, certified at the program wire specification's toy subject."
