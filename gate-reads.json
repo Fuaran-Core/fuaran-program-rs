@@ -1,0 +1,16 @@
+{
+  "kind": "gateReads",
+  "landingAnnouncements": false,
+  "_": "Public Rust Program core (fuaran-program-rs). Landing announcements stay on the private workspace channel. run.ps1 checks cargo fmt/clippy/build/test over src/, tests/, include/, embedded/, fuzz/, and tools/; prose markdown docs (README.md, DECISIONS.md) are gate-inert.",
+  "reads": [
+    "Cargo.toml",
+    "Cargo.lock",
+    "*.rs",
+    "**/*.rs",
+    "embedded/**",
+    "fuzz/**",
+    "include/**",
+    "tools/**"
+  ],
+  "notRead": []
+}
