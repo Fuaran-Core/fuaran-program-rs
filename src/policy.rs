@@ -1,6 +1,6 @@
 //! The ARGUMENT half of the gate: what an effect's arguments are, and whether the clauses a host
-//! declared for its capability admit them (program wire §5.1; the reference's argument policy,
-//! through its D52 and D55).
+//! declared for its capability admit them (program wire §5.1 and §10.11; certified against the
+//! shared `wire-fixtures/argument-policy/vectors.json` corpus, Phase 3203, D13).
 //!
 //! The gate decides about a CAPABILITY, by name. That is not the whole decision for an effect
 //! whose arguments carry a value that came off the wire: a permitted capability reaching an

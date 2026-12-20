@@ -286,3 +286,12 @@ clamps at `i32::MAX as u64` (`2 147 483 647`), matching [`quantity::SATURATION`]
 (`2 147 450 881`) and just past (`2 147 483 649 -> 2 147 483 647`) `2^31 - 1`, seen red before the change.
 
 **The version holds at `0.0.2-alpha.1`** (D10's open slot): no public type or signature moves.
+
+## D13 — 2026-12-20 — argument-policy parity is certified against `wire-fixtures/argument-policy/vectors.json`, and `PROGRAM_WIRE.md` names `loweredActions` (Phase 3203)
+
+**Supersedes D10's and D11's "no specification vectors" notes.** D10 (Phase 3031) held `policy.rs` to the reference's `ArgumentPolicy` by mirrored tables in `tests/server_gate.rs`, and D11 (Phase 3032) added `MAX_LOWERED_ACTIONS` (`65 536`, refused as `limit-exceeded` / `loweredActions`) as an unnamed host-declared limit.
+
+1. **`PROGRAM_WIRE.md` specifies the eleven-clause argument-policy evaluator (§10.11) and names `loweredActions` (`65 536`) beside §2.11.** `wire-fixtures/argument-policy/vectors.json`, deterministically emitted by `wire-fixtures/emit.mjs` and indexed in `manifest.json` (`policyFamilies` / `policyVectors`), carries the shared cross-host vectors covering canonical decimal integers (`integer_of`), JSON integer and whole-float shapes (`3000000000`, `100000.0`, `100.0`, `1e18`), every JSON-representable uncheckable shape refused as `argument-type-unexpected:<argument>` across all seven argument-naming clauses, unconstrained uncheckable pass-through, `AllowList`/`DenyList` lock composition, `Ceiling` and declaration order, `Label`, `Required` + `AtLeast`, all `AllowPrefix` / `under_prefix` rows (`..`, `//`, `\\`, `/\`, `\/` and `U+0000`), non-positive and unclocked windowed refusals, saturating `quantity_of` at `i64::MAX`, and clocked fixed-window precedence (`dwell` -> `count` -> `quantity`).
+2. **`tests/argument_policy_conformance.rs` certifies `policy::check` and `Host` / `run_handler` planning against every corpus vector, and retires mirrored rows from `tests/server_gate.rs`.** It verifies the manifest entry, file SHA-256, §2 strict no-null parse, run count, eleven-clause and eight-token coverage, go-red mutation probes, and the in-process values (`f64::NAN`, `±f64::INFINITY`, `JVal::Null`) that strict §2 JSON text cannot carry, while `tests/server_gate.rs` keeps its `Host`, `run_invocation`, `WindowCounter`, quantity-ceiling, denial-detector and corpus-outcome integration tests.
+
+**The version holds at `0.0.2-alpha.1`** (D10's open slot): no public type, signature or wire byte moves.
