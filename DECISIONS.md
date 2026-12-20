@@ -265,7 +265,24 @@ negative-operand defect has no counterpart here; the arithmetic now floors at 0 
 **Parity.** The rows mirror the reference's `ExpansionCapTests` as figures and tokens: the class and the limit name
 are byte-identical; the detail is each host's own sentence, as for every other §2.11 limit. Two figures differ by
 type and not by rule: this crate's step price is `u64`, so the bomb prices at its exact 220^4 where the reference's
-32-bit figure saturates — both past every budget.
+32-bit figure saturates — both past every budget. *(Amended by D12: `action_cascade_cost` now saturates at `i32::MAX`
+so both hosts report one step price.)*
 
 **The version holds at `0.0.2-alpha.1`** (D10's open slot): `lowered_size` and `MAX_LOWERED_ACTIONS` are additive, no
 public type gains a variant, and the price only rises.
+
+## D12 — 2026-12-20 — `action_cascade_cost` saturates at `i32::MAX`, so both hosts report one step price (Phase 3199)
+
+**Amends D11.** D11 left `action_cascade_cost` returning the unclipped `u64` sum (`220^4 = 2 342 560 000` on the 2 KB
+nested-`Each` bomb), while `quantity::cost` already saturated at `quantity::SATURATION` (`i32::MAX as i64`,
+`2 147 483 647`) and the .NET reference and its F* budget model saturate the step price at `2^31 - 1`. A refused program
+priced past `2^31 - 1` therefore reported two different prices across the two hosts.
+
+**The rule.** [`budget::action_cascade_cost`] keeps its `u64` signature and intermediate `u64` saturating arithmetic and
+clamps at `i32::MAX as u64` (`2 147 483 647`), matching [`quantity::SATURATION`] and the reference's
+`Budget.actionCascadeCost`. Over non-negative operands, clamping each combine frame and the final total in `u64` at
+`i32::MAX` agrees identically with the reference's step-by-step saturating arithmetic and `cascade_saturates_exact`.
+`tests/expansion_cap.rs` pins the bomb at `i32::MAX as u64` and mirrors the reference's boundary pair just below
+(`2 147 450 881`) and just past (`2 147 483 649 -> 2 147 483 647`) `2^31 - 1`, seen red before the change.
+
+**The version holds at `0.0.2-alpha.1`** (D10's open slot): no public type or signature moves.

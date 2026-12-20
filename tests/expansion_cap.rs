@@ -127,8 +127,27 @@ fn the_bomb_is_a_2_kb_document() {
 #[test]
 fn the_step_price_of_the_bomb_saturates_without_lowering() {
     let price = bounded(5, "pricing the 2 KB bomb", || cascade(&nested(BOMB_WIDTH)));
-    // 220^4 steps, exact in u64: the price never lowered to find it.
-    assert_eq!(price, 220u64.pow(4));
+    // Saturates at 2^31 - 1 (i32::MAX), matching the .NET reference and the F* model (D12).
+    assert_eq!(price, i32::MAX as u64);
+}
+
+#[test]
+fn step_price_saturates_at_i32_max_matching_reference() {
+    let inner = Action::ForEach {
+        collection: vec![one(); 1024],
+        placeholder: "x".into(),
+        body: Box::new(Action::Seq(vec![Action::Beep(1); 32])),
+    };
+    let below = Action::Times {
+        bound: Bound::Literal(65_535),
+        body: Box::new(inner.clone()),
+    };
+    let above = Action::Times {
+        bound: Bound::Literal(65_536),
+        body: Box::new(inner),
+    };
+    assert_eq!(cascade(&below), 2_147_450_881);
+    assert_eq!(cascade(&above), i32::MAX as u64);
 }
 
 #[test]

@@ -130,13 +130,19 @@ enum Frame<A, C> {
     Combine(C),
 }
 
+/// The largest figure [`action_cascade_cost`] reports: the 32-bit bound of the reference host and
+/// the F* budget model (`i32::MAX`). Intermediate sums and products run in `u64` and clamp here so
+/// every host reports one step price for every program (D12).
+const STEP_SATURATION: u64 = i32::MAX as u64;
+
 /// The priced cost of one action cascade. Every node costs at least one step (fuaran#3032): a
 /// sequence is the sum of its members and never below one, so a pass over an empty body is
 /// charged; a branch is one step plus its dearer arm; a repeat is one step plus its bound (a
 /// parameter priced at its range's top, so the store is never read) times its body; an `Each` is
 /// its lowered form, priced as its elements times its body without being lowered, and never below
-/// one; every other shape is one step. Saturating, and ITERATIVE with an explicit stack: a function whose job is to
-/// bound an untrusted tree must not itself be bounded by the caller's stack.
+/// one; every other shape is one step. Summed in `u64` and saturating at `i32::MAX`, and ITERATIVE
+/// with an explicit stack: a function whose job is to bound an untrusted tree must not itself be
+/// bounded by the caller's stack.
 pub fn action_cascade_cost<D: DispatchFold>(fold: &D, action: &D::Action) -> u64 {
     let mut work: Vec<Frame<D::Action, Combine>> = vec![Frame::Visit(action.clone())];
     let mut values: Vec<u64> = Vec::new();
@@ -197,12 +203,13 @@ pub fn action_cascade_cost<D: DispatchFold>(fold: &D, action: &D::Action) -> u64
                         let body = values.pop().unwrap_or(0);
                         len.saturating_mul(body).max(1)
                     }
-                };
+                }
+                .min(STEP_SATURATION);
                 values.push(value);
             }
         }
     }
-    values.pop().unwrap_or(0)
+    values.pop().unwrap_or(0).min(STEP_SATURATION)
 }
 
 /// The tree's total render cost: one per node plus the node's own data cost, over the structural
